@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WiFi Logger</string>
+    <string name="notification_channel_name">Scansione in background</string>
+    <string name="notification_channel_description">Notifica persistente mostrata mentre WiFi Logger registra le reti in background</string>
+    <string name="notification_title">WiFi Logger attivo</string>
+    <string name="notification_stop">Interrompi</string>
+</resources>
