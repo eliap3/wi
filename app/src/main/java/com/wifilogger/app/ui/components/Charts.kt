@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,9 @@ import com.github.mikephil.charting.data.PieDataSet
 import com.github.mikephil.charting.data.PieEntry
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
 import com.github.mikephil.charting.formatter.ValueFormatter
+import com.github.mikephil.charting.charts.Chart
+import com.github.mikephil.charting.highlight.Highlight
+import com.github.mikephil.charting.listener.OnChartValueSelectedListener
 import com.wifilogger.app.data.db.LabelCount
 import com.wifilogger.app.data.db.ObservationEntity
 import com.wifilogger.app.util.Formatters
@@ -53,14 +58,36 @@ private fun chartStyle(): ChartStyle {
     )
 }
 
+/**
+ * Collega il tocco su fetta/barra/punto a [onLabel]. L'evidenziazione viene subito
+ * annullata così un secondo tocco sulla stessa voce funziona di nuovo.
+ */
+private fun Chart<*>.onEntryTap(labelOf: (Entry) -> String?, onLabel: (String) -> Unit) {
+    val chart = this
+    setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
+        override fun onValueSelected(e: Entry?, h: Highlight?) {
+            val label = e?.let(labelOf)
+            chart.highlightValues(null)
+            if (label != null) onLabel(label)
+        }
+
+        override fun onNothingSelected() = Unit
+    })
+}
+
 private object IntFormatter : ValueFormatter() {
     override fun getFormattedValue(value: Float): String = value.roundToInt().toString()
 }
 
 /** Grafico ad anello (percentuali); le fette sotto il 4% non mostrano l'etichetta. */
 @Composable
-fun DonutChart(data: List<LabelCount>, modifier: Modifier = Modifier) {
+fun DonutChart(
+    data: List<LabelCount>,
+    modifier: Modifier = Modifier,
+    onSelect: ((String) -> Unit)? = null,
+) {
     val style = chartStyle()
+    val currentOnSelect by rememberUpdatedState(onSelect)
     AndroidView(
         modifier = modifier.fillMaxWidth().height(320.dp),
         factory = { ctx ->
@@ -83,6 +110,7 @@ fun DonutChart(data: List<LabelCount>, modifier: Modifier = Modifier) {
                     setDrawInside(false)
                     textSize = 12f
                 }
+                onEntryTap({ (it as? PieEntry)?.label }) { currentOnSelect?.invoke(it) }
             }
         },
         update = { chart ->
@@ -121,8 +149,11 @@ fun CategoryBarChart(
     modifier: Modifier = Modifier,
     horizontal: Boolean = false,
     highlight: (String) -> Boolean = { false },
+    onSelect: ((String) -> Unit)? = null,
 ) {
     val style = chartStyle()
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentData by rememberUpdatedState(data)
     val height = if (horizontal) (60 + data.size * 34).coerceAtLeast(160) else 260
     AndroidView(
         modifier = modifier.fillMaxWidth().height(height.dp),
@@ -145,6 +176,7 @@ fun CategoryBarChart(
                 axisLeft.granularity = 1f
                 axisLeft.valueFormatter = IntFormatter
                 setNoDataText("Nessun dato")
+                onEntryTap({ currentData.getOrNull(it.x.roundToInt())?.label }) { currentOnSelect?.invoke(it) }
             }
         },
         update = { chart ->
@@ -179,8 +211,14 @@ fun CategoryBarChart(
 
 /** Linea delle nuove reti scoperte al giorno (etichette "yyyy-MM-dd"). */
 @Composable
-fun DailyLineChart(data: List<LabelCount>, modifier: Modifier = Modifier) {
+fun DailyLineChart(
+    data: List<LabelCount>,
+    modifier: Modifier = Modifier,
+    onSelect: ((String) -> Unit)? = null,
+) {
     val style = chartStyle()
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentData by rememberUpdatedState(data)
     AndroidView(
         modifier = modifier.fillMaxWidth().height(240.dp),
         factory = { ctx ->
@@ -196,6 +234,7 @@ fun DailyLineChart(data: List<LabelCount>, modifier: Modifier = Modifier) {
                 axisLeft.granularity = 1f
                 axisLeft.valueFormatter = IntFormatter
                 setNoDataText("Nessun dato")
+                onEntryTap({ currentData.getOrNull(it.x.roundToInt())?.label }) { currentOnSelect?.invoke(it) }
             }
         },
         update = { chart ->

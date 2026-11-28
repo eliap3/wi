@@ -42,12 +42,14 @@ class AppContainer(context: Context) {
         // Regole SSID: semina i default al primo avvio e tiene il resolver sincronizzato.
         // Quando l'utente modifica le regole, ricalcola l'operatore di tutte le reti salvate.
         appScope.launch {
-            try {
+            val rulesAdded = try {
                 ssidRuleRepository.seedDefaultsIfNeeded()
             } catch (e: Exception) {
                 Log.e(TAG, "Impossibile caricare le regole SSID predefinite", e)
+                false
             }
-            var firstEmission = true
+            // Se sono arrivate regole nuove, vanno applicate subito anche alle reti già salvate
+            var firstEmission = !rulesAdded
             ssidRuleRepository.observeRules().collectLatest { rules ->
                 operatorResolver.updateRules(rules)
                 if (!firstEmission) {
@@ -57,9 +59,18 @@ class AppContainer(context: Context) {
                 firstEmission = false
             }
         }
-        // Carica il database OUI e pulisce lo storico troppo vecchio.
+        // Carica il database OUI, riclassifica le reti se è cambiato e pulisce lo storico vecchio.
         appScope.launch {
             ouiDatabase.preload()
+            try {
+                val entries = ouiDatabase.size()
+                if (settingsRepository.current().ouiEntries != entries) {
+                    networkRepository.reclassifyAll()
+                    settingsRepository.setOuiEntries(entries)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Riclassificazione delle reti non riuscita", e)
+            }
             try {
                 val cutoff = System.currentTimeMillis() -
                     TimeUnit.DAYS.toMillis(OBSERVATION_RETENTION_DAYS)

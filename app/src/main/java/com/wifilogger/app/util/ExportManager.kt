@@ -73,6 +73,8 @@ class ExportManager(private val context: Context, private val db: AppDatabase) {
                 n.seenCount.toString(),
                 n.latitude?.toString().orEmpty(),
                 n.longitude?.toString().orEmpty(),
+                n.linkScore.toString(),
+                Csv.escapeText(n.linkReason),
             )
             w.write(row.joinToString(","))
             w.newLine()
@@ -109,6 +111,8 @@ class ExportManager(private val context: Context, private val db: AppDatabase) {
             json.name("seenCount").value(n.seenCount.toLong())
             json.name("latitude").nullableDouble(n.latitude)
             json.name("longitude").nullableDouble(n.longitude)
+            json.name("radioLinkScore").value(n.linkScore.toLong())
+            json.name("radioLinkReason").nullableString(n.linkReason)
             json.endObject()
             count++
         }
@@ -161,7 +165,7 @@ class ExportManager(private val context: Context, private val db: AppDatabase) {
         private val CSV_HEADER = listOf(
             "ssid", "bssid", "rssi_dbm", "max_rssi_dbm", "frequency_mhz", "band", "channel",
             "security", "capabilities", "operator", "vendor", "first_seen", "last_seen",
-            "seen_count", "latitude", "longitude",
+            "seen_count", "latitude", "longitude", "radio_link_score", "radio_link_reason",
         )
 
         fun defaultFileName(format: ExportFormat): String =

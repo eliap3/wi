@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wifilogger.app.data.db.NetworkEntity
 import com.wifilogger.app.data.db.ObservationEntity
 import com.wifilogger.app.domain.OperatorResolver
+import com.wifilogger.app.domain.RadioLinkDetector
 import com.wifilogger.app.domain.WifiParsing
 import com.wifilogger.app.ui.components.EmptyState
 import com.wifilogger.app.ui.components.InRangeDot
@@ -144,6 +145,24 @@ private fun DetailContent(
                         onClick = {},
                         label = { Text(if (inRange) "Nel raggio" else "Fuori portata") },
                         leadingIcon = { InRangeDot(inRange) },
+                    )
+                }
+            }
+        }
+
+        val linkLabel = RadioLinkDetector.label(network.linkScore)
+        if (linkLabel != null) {
+            item {
+                SectionCard(title = linkLabel, subtitle = "Stima automatica, non una certezza") {
+                    network.linkReason?.split("; ")?.forEach { reason ->
+                        Text("• $reason", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "I ponti radio (collegamenti punto-punto o dei provider wireless) usano antenne " +
+                            "direttive: il telefono li rileva solo se si trova nel loro fascio o molto vicino.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

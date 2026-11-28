@@ -1,11 +1,16 @@
 package com.wifilogger.app.ui.networks
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
@@ -15,6 +20,8 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,10 +48,29 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.wifilogger.app.data.repository.NetworkFilters
+import com.wifilogger.app.data.repository.SortColumn
 import com.wifilogger.app.ui.components.EmptyState
 import com.wifilogger.app.ui.components.SystemStatusBanners
 import com.wifilogger.app.ui.components.rememberSystemStatus
 import com.wifilogger.app.util.Formatters
+
+/** Voci del menu "Ordina per", nell'ordine mostrato. */
+private val SortOptions = listOf(
+    SortColumn.RSSI to "Potenza del segnale",
+    SortColumn.SSID to "Nome (SSID)",
+    SortColumn.SECURITY to "Sicurezza",
+    SortColumn.OPERATOR to "Operatore / brand",
+    SortColumn.BAND to "Banda / canale",
+    SortColumn.LAST_SEEN to "Ultimo rilevamento",
+    SortColumn.FIRST_SEEN to "Primo rilevamento",
+    SortColumn.SEEN_COUNT to "Volte vista",
+    SortColumn.BSSID to "BSSID",
+    SortColumn.LOCATION to "Posizione GPS",
+)
+
+private fun sortLabel(column: SortColumn): String =
+    SortOptions.firstOrNull { it.first == column }?.second ?: column.name
 
 /** Schermata principale: tabella delle reti con ricerca, filtri, ordinamento e pull-to-refresh. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +87,7 @@ fun NetworksScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var searchText by rememberSaveable { mutableStateOf("") }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -90,6 +117,40 @@ fun NetworksScreen(
                 actions = {
                     IconButton(onClick = viewModel::refresh, enabled = !scanner.isRefreshing) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Scansiona ora")
+                    }
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordina per")
+                        }
+                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                            Text(
+                                "Ordina per",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                            SortOptions.forEach { (column, label) ->
+                                val selected = state.sort == column
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        viewModel.onSortClick(column)
+                                        showSortMenu = false
+                                    },
+                                    leadingIcon = {
+                                        if (selected) Icon(Icons.Filled.Check, contentDescription = null)
+                                    },
+                                    trailingIcon = {
+                                        if (selected) {
+                                            Icon(
+                                                if (state.ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                                                contentDescription = if (state.ascending) "crescente" else "decrescente",
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = { showFilters = true }) {
                         BadgedBox(badge = {
@@ -132,10 +193,12 @@ fun NetworksScreen(
             )
 
             Text(
-                text = scanner.lastScanTime?.let {
-                    "Ultima scansione: ${Formatters.time(it)}" +
-                        if (scanner.lastNewNetworks > 0) " · ${scanner.lastNewNetworks} nuove" else ""
-                } ?: "In attesa della prima scansione… (trascina giù per aggiornare)",
+                text = (
+                    scanner.lastScanTime?.let {
+                        "Ultima scansione: ${Formatters.time(it)}" +
+                            if (scanner.lastNewNetworks > 0) " · ${scanner.lastNewNetworks} nuove" else ""
+                    } ?: "In attesa della prima scansione… (trascina giù)"
+                    ) + " · Ordine: ${sortLabel(state.sort)} ${if (state.ascending) "↑" else "↓"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -172,10 +235,7 @@ fun NetworksScreen(
                                 onAction = {
                                     searchText = ""
                                     viewModel.onSearchChange("")
-                                    viewModel.setFilters(state.filters.copy(
-                                        bands = emptySet(), securities = emptySet(), operators = emptySet(),
-                                        onlyOpen = false, last24h = false,
-                                    ))
+                                    viewModel.setFilters(NetworkFilters())
                                 },
                             )
                         }

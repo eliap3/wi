@@ -7,18 +7,23 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.wifilogger.app.WifiLoggerApp
 import com.wifilogger.app.data.db.LabelCount
+import com.wifilogger.app.data.db.NetworkEntity
+import com.wifilogger.app.data.repository.DrillKind
+import com.wifilogger.app.data.repository.DrillSpec
 import com.wifilogger.app.data.repository.NetworkRepository
 import com.wifilogger.app.domain.OperatorResolver
 import com.wifilogger.app.domain.model.WifiBand
 import com.wifilogger.app.util.TimeUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -29,6 +34,7 @@ data class StatsUiState(
     val total: Int = 0,
     val seenToday: Int = 0,
     val open: Int = 0,
+    val radioLinks: Int = 0,
     val topOperator: String? = null,
     val byOperator: List<LabelCount> = emptyList(),
     val byVendor: List<LabelCount> = emptyList(),
@@ -48,11 +54,14 @@ class StatsViewModel(repository: NetworkRepository) : ViewModel() {
         }
     }.distinctUntilChanged()
 
+    private data class Headline(val total: Int, val today: Int, val open: Int, val radioLinks: Int)
+
     private val headline = combine(
         repository.observeTotal(),
         startOfToday.flatMapLatest { repository.observeSeenSince(it) },
         repository.observeOpenCount(),
-    ) { total, today, open -> Triple(total, today, open) }
+        repository.observeRadioLinkCount(),
+    ) { total, today, open, links -> Headline(total, today, open, links) }
 
     private val perDay = startOfToday.flatMapLatest {
         repository.observeNewPerDay(TimeUtils.startOfDayDaysAgo(DAYS - 1L)).map { fillDays(it) }
@@ -64,12 +73,13 @@ class StatsViewModel(repository: NetworkRepository) : ViewModel() {
         repository.observeByVendor(VENDOR_LIMIT),
         combine(repository.observeByBand(), repository.observeBySecurity()) { b, s -> b to s },
         perDay,
-    ) { (total, today, open), operators, vendors, (bands, securities), days ->
+    ) { h, operators, vendors, (bands, securities), days ->
         StatsUiState(
             loading = false,
-            total = total,
-            seenToday = today,
-            open = open,
+            total = h.total,
+            seenToday = h.today,
+            open = h.open,
+            radioLinks = h.radioLinks,
             topOperator = operators.firstOrNull { it.label != OperatorResolver.UNKNOWN }?.label,
             byOperator = topWithOthers(operators, TOP_OPERATORS),
             byVendor = vendors,
@@ -79,7 +89,32 @@ class StatsViewModel(repository: NetworkRepository) : ViewModel() {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
+    // ---------- Dettaglio di una voce toccata nel grafico ----------
+
+    private val _drill = MutableStateFlow<DrillSpec?>(null)
+    val drill: StateFlow<DrillSpec?> = _drill
+
+    val drillNetworks: StateFlow<List<NetworkEntity>?> = _drill
+        .flatMapLatest { spec ->
+            if (spec == null) flowOf<List<NetworkEntity>?>(null) else repository.observeDrill(spec)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun openDrill(kind: DrillKind, label: String) {
+        _drill.value = if (kind == DrillKind.OPERATOR && label == OTHERS_LABEL) {
+            val shown = state.value.byOperator.map { it.label }.filter { it != OTHERS_LABEL }
+            DrillSpec(DrillKind.OPERATOR_OTHERS, OTHERS_LABEL, shown)
+        } else {
+            DrillSpec(kind, label)
+        }
+    }
+
+    fun closeDrill() {
+        _drill.value = null
+    }
+
     companion object {
+        const val OTHERS_LABEL = "Altri"
         private const val TOP_OPERATORS = 8
         private const val VENDOR_LIMIT = 12
         private const val DAYS = 30
@@ -88,7 +123,7 @@ class StatsViewModel(repository: NetworkRepository) : ViewModel() {
         fun topWithOthers(list: List<LabelCount>, n: Int): List<LabelCount> {
             if (list.size <= n) return list
             val others = list.drop(n).sumOf { it.count }
-            return list.take(n) + LabelCount("Altri", others)
+            return list.take(n) + LabelCount(OTHERS_LABEL, others)
         }
 
         /** Bande sempre nello stesso ordine, comprese quelle con zero reti. */

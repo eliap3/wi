@@ -123,6 +123,15 @@ app/src/main/
 - **Deduplica:** i risultati che Android riconsegna dalla cache (stesso timestamp) non vengono contati due volte.
 - **Prestazioni:** la tabella usa Paging 3 con query SQL indicizzate (`bssid`, `lastSeen`, `firstSeen`, `ssid`, `operator`, `vendor`), quindi resta fluida anche oltre 10.000 reti.
 
+## Novità della versione 1.1
+
+- Menu **Ordina per** (icona in alto nella scheda Reti): potenza, nome, sicurezza (dalla più debole), operatore, banda, date, volte vista.
+- **Grafici interattivi**: tocca una fetta, una barra o un punto per vedere l'elenco delle reti di quella voce, anche le fette piccole ("Altri" compreso).
+- **Nomi dei produttori** ripuliti (es. "HUAWEI TECHNOLOGIES CO.,LTD" diventa "Huawei") e nuove regole SSID (es. `FSWB…` → Fastweb, `Alice-…` → TIM). La build su GitHub scarica automaticamente l'elenco OUI completo IEEE.
+- Filtri **Nascondi reti nascoste** e **Solo possibili ponti radio**.
+- **Possibili ponti radio a 5 GHz**: stima basata su estensioni nel beacon (Ubiquiti, MikroTik, Cambium), produttore, nome della rete, frequenze fuori dai canali standard o nella banda alta 5,8 GHz, SSID nascosto. Le reti segnalate hanno un'icona ad antenna e un riquadro con i motivi nel dettaglio. È un indizio, non una certezza: i ponti radio usano antenne direttive e un telefono li vede solo se si trova nel fascio o molto vicino; alcuni protocolli proprietari (es. airMAX, NV2) possono non trasmettere beacon WiFi standard.
+- Chiave di firma di debug fissa (`app/debug-key.p12`, pubblica e valida solo per i test): gli APK compilati da GitHub si installano uno sopra l'altro mantenendo i dati.
+
 ## Riconoscimento operatore
 
 1. **SSID:** regole regex modificabili in *Impostazioni → Regole SSID*. C'è un campo per provare un SSID e, dopo ogni modifica, l'operatore di tutte le reti salvate viene ricalcolato.

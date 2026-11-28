@@ -49,6 +49,10 @@ fun FilterSheetContent(
 
         SwitchRow("Solo reti aperte", filters.onlyOpen) { onChange(filters.copy(onlyOpen = it)) }
         SwitchRow("Viste nelle ultime 24 ore", filters.last24h) { onChange(filters.copy(last24h = it)) }
+        SwitchRow("Nascondi reti nascoste", filters.hideHidden) { onChange(filters.copy(hideHidden = it)) }
+        SwitchRow("Solo possibili ponti radio (5 GHz)", filters.onlyRadioLinks) {
+            onChange(filters.copy(onlyRadioLinks = it))
+        }
 
         SectionTitle("Banda")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

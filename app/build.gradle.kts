@@ -22,12 +22,21 @@ android {
         applicationId = "com.wifilogger.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
     signingConfigs {
+        // Chiave di debug fissa (pubblica, solo per test): così ogni APK compilato da
+        // GitHub Actions si installa sopra il precedente senza perdere i dati.
+        getByName("debug") {
+            storeFile = file("debug-key.p12")
+            storeType = "pkcs12"
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (hasReleaseKeystore) {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
@@ -52,6 +61,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

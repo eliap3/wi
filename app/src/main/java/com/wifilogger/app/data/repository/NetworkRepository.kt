@@ -10,6 +10,7 @@ import com.wifilogger.app.data.db.LabelCount
 import com.wifilogger.app.data.db.NetworkEntity
 import com.wifilogger.app.data.db.ObservationEntity
 import com.wifilogger.app.domain.OperatorResolver
+import com.wifilogger.app.domain.RadioLinkDetector
 import com.wifilogger.app.domain.WifiParsing
 import com.wifilogger.app.domain.model.RecordResult
 import com.wifilogger.app.domain.model.WifiSighting
@@ -44,6 +45,11 @@ class NetworkRepository(
 
     fun countMatching(query: NetworkQuery): Flow<Int> =
         networkDao.observeCount(NetworkQueryBuilder.count(query))
+
+    fun observeDrill(spec: DrillSpec): Flow<List<NetworkEntity>> =
+        networkDao.observeList(NetworkQueryBuilder.drill(spec))
+
+    fun observeRadioLinkCount(): Flow<Int> = networkDao.observeRadioLinkCount()
 
     fun observeNetwork(bssid: String): Flow<NetworkEntity?> = networkDao.observeByBssid(bssid)
 
@@ -104,6 +110,7 @@ class NetworkRepository(
 
                     if (old == null) {
                         val guess = resolver.resolve(s.ssid, s.bssid)
+                        val link = RadioLinkDetector.classify(s.ssid, s.frequency, guess.vendor, s.ieVendors)
                         toInsert += NetworkEntity(
                             bssid = s.bssid,
                             ssid = s.ssid,
@@ -121,11 +128,16 @@ class NetworkRepository(
                             seenCount = 1,
                             latitude = lat,
                             longitude = lon,
+                            linkScore = link.score,
+                            linkReason = link.reason,
                         )
                     } else {
                         // Una rete nascosta può rivelare l'SSID in seguito: non lo cancelliamo mai
                         val effectiveSsid = s.ssid.ifEmpty { old.ssid }
                         val guess = resolver.resolve(effectiveSsid, s.bssid)
+                        val link = RadioLinkDetector.classify(effectiveSsid, s.frequency, guess.vendor, s.ieVendors)
+                        // Si conserva l'indizio più forte mai visto (gli IE non arrivano sempre)
+                        val keepOld = old.linkScore > link.score
                         toUpdate += old.copy(
                             ssid = effectiveSsid,
                             rssi = s.rssi,
@@ -142,6 +154,8 @@ class NetworkRepository(
                             // Se in questo giro manca il GPS si conserva l'ultima posizione nota
                             latitude = lat ?: old.latitude,
                             longitude = lon ?: old.longitude,
+                            linkScore = if (keepOld) old.linkScore else link.score,
+                            linkReason = if (keepOld) old.linkReason else link.reason,
                         )
                     }
                     observations += ObservationEntity(
@@ -174,6 +188,31 @@ class NetworkRepository(
                 for (n in page) {
                     val op = resolver.operatorFromSsid(n.ssid)
                     if (op != n.operator) networkDao.updateOperator(n.id, op)
+                }
+            }
+            afterId = page.last().id
+        }
+    }
+
+    /**
+     * Ricalcola produttore (OUI) e stima ponte radio per tutte le reti salvate.
+     * Si usa dopo un aggiornamento del database OUI o dell'app.
+     */
+    suspend fun reclassifyAll() = withContext(Dispatchers.IO) {
+        var afterId = 0L
+        while (true) {
+            val page = networkDao.page(afterId, PAGE_SIZE)
+            if (page.isEmpty()) break
+            db.withTransaction {
+                for (n in page) {
+                    val vendor = resolver.vendorFromBssid(n.bssid)
+                    val link = RadioLinkDetector.classify(n.ssid, n.frequency, vendor, emptyList())
+                    val keepOld = n.linkScore > link.score
+                    val score = if (keepOld) n.linkScore else link.score
+                    val reason = if (keepOld) n.linkReason else link.reason
+                    if (vendor != n.vendor || score != n.linkScore || reason != n.linkReason) {
+                        networkDao.updateVendorAndLink(n.id, vendor, score, reason)
+                    }
                 }
             }
             afterId = page.last().id

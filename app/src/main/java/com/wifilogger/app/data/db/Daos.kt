@@ -34,6 +34,10 @@ interface NetworkDao {
     @RawQuery(observedEntities = [NetworkEntity::class])
     fun observeCount(query: SupportSQLiteQuery): Flow<Int>
 
+    /** Lista non paginata con filtri dinamici (dettaglio dei grafici, max qualche centinaio di righe). */
+    @RawQuery(observedEntities = [NetworkEntity::class])
+    fun observeList(query: SupportSQLiteQuery): Flow<List<NetworkEntity>>
+
     @Query("SELECT * FROM networks WHERE bssid = :bssid LIMIT 1")
     fun observeByBssid(bssid: String): Flow<NetworkEntity?>
 
@@ -45,6 +49,9 @@ interface NetworkDao {
 
     @Query("SELECT COUNT(*) FROM networks WHERE security = 'Open'")
     fun observeOpenCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM networks WHERE linkScore >= 2")
+    fun observeRadioLinkCount(): Flow<Int>
 
     @Query("SELECT DISTINCT COALESCE(operator, 'Sconosciuto') AS op FROM networks ORDER BY op COLLATE NOCASE")
     fun observeOperators(): Flow<List<String>>
@@ -83,6 +90,9 @@ interface NetworkDao {
     @Query("UPDATE networks SET operator = :operator WHERE id = :id")
     suspend fun updateOperator(id: Long, operator: String?)
 
+    @Query("UPDATE networks SET vendor = :vendor, linkScore = :score, linkReason = :reason WHERE id = :id")
+    suspend fun updateVendorAndLink(id: Long, vendor: String?, score: Int, reason: String?)
+
     @Query("DELETE FROM networks")
     suspend fun deleteAll()
 }
@@ -115,6 +125,9 @@ interface SsidRuleDao {
 
     @Query("SELECT * FROM ssid_rules ORDER BY priority ASC, id ASC")
     fun observeAll(): Flow<List<SsidRuleEntity>>
+
+    @Query("SELECT pattern FROM ssid_rules")
+    suspend fun allPatterns(): List<String>
 
     @Query("SELECT COUNT(*) FROM ssid_rules")
     suspend fun count(): Int

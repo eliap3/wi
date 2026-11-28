@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,6 +46,7 @@ import androidx.paging.compose.itemKey
 import com.wifilogger.app.data.db.NetworkEntity
 import com.wifilogger.app.data.repository.SortColumn
 import com.wifilogger.app.domain.OperatorResolver
+import com.wifilogger.app.domain.RadioLinkDetector
 import com.wifilogger.app.domain.WifiParsing
 import com.wifilogger.app.ui.components.InRangeDot
 import com.wifilogger.app.ui.components.SignalBars
@@ -196,10 +198,21 @@ private fun NetworkRow(network: NetworkEntity, inRange: Boolean, onClick: () -> 
             }
         }
         Cell(Columns[1].width) {
-            if (network.ssid.isEmpty()) {
-                CellText(Formatters.HIDDEN_SSID, fontStyle = FontStyle.Italic, dim = true)
-            } else {
-                CellText(network.ssid, bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (RadioLinkDetector.isPossible(network.linkScore)) {
+                    Icon(
+                        Icons.Filled.SettingsInputAntenna,
+                        contentDescription = RadioLinkDetector.label(network.linkScore),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.tertiary,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (network.ssid.isEmpty()) {
+                    CellText(Formatters.HIDDEN_SSID, fontStyle = FontStyle.Italic, dim = true)
+                } else {
+                    CellText(network.ssid, bold = true)
+                }
             }
         }
         Cell(Columns[2].width) { CellText(network.bssid, monospace = true) }

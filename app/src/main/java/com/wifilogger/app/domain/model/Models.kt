@@ -22,6 +22,8 @@ data class WifiSighting(
     val capabilities: String,
     /** Momento reale del rilevamento (epoch ms), calcolato dal timestamp del ScanResult. */
     val seenAt: Long,
+    /** Produttori riconosciuti negli Information Element del beacon (Android 11+). */
+    val ieVendors: Set<String> = emptySet(),
 )
 
 /** Regola SSID -> operatore, come vista dal dominio. */

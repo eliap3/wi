@@ -143,7 +143,7 @@ private fun MainScaffold() {
                 )
             }
             composable(Routes.STATS) {
-                StatsScreen()
+                StatsScreen(onOpenNetwork = { navController.navigate(Routes.detail(it)) })
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(

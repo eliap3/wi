@@ -28,6 +28,10 @@ data class AppSettings(
     val startOnBoot: Boolean = false,
     val onboardingDone: Boolean = false,
     val rulesSeeded: Boolean = false,
+    /** Versione delle regole predefinite già applicate (per aggiungere quelle nuove). */
+    val rulesVersion: Int = 0,
+    /** Numero di prefissi OUI dell'ultima riclassificazione (-1 = mai fatta). */
+    val ouiEntries: Int = -1,
 ) {
     companion object {
         val FOREGROUND_INTERVALS = listOf(30, 60, 120)
@@ -46,6 +50,8 @@ class SettingsRepository(private val context: Context) {
         val BOOT = booleanPreferencesKey("start_on_boot")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
         val RULES_SEEDED = booleanPreferencesKey("rules_seeded")
+        val RULES_VERSION = intPreferencesKey("rules_version")
+        val OUI_ENTRIES = intPreferencesKey("oui_entries")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -60,6 +66,8 @@ class SettingsRepository(private val context: Context) {
                 startOnBoot = p[Keys.BOOT] ?: defaults.startOnBoot,
                 onboardingDone = p[Keys.ONBOARDING] ?: defaults.onboardingDone,
                 rulesSeeded = p[Keys.RULES_SEEDED] ?: defaults.rulesSeeded,
+                rulesVersion = p[Keys.RULES_VERSION] ?: defaults.rulesVersion,
+                ouiEntries = p[Keys.OUI_ENTRIES] ?: defaults.ouiEntries,
             )
         }
         .distinctUntilChanged()
@@ -73,6 +81,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStartOnBoot(enabled: Boolean) = edit { it[Keys.BOOT] = enabled }
     suspend fun setOnboardingDone(done: Boolean) = edit { it[Keys.ONBOARDING] = done }
     suspend fun setRulesSeeded(seeded: Boolean) = edit { it[Keys.RULES_SEEDED] = seeded }
+    suspend fun setRulesVersion(version: Int) = edit { it[Keys.RULES_VERSION] = version }
+    suspend fun setOuiEntries(count: Int) = edit { it[Keys.OUI_ENTRIES] = count }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.settingsDataStore.edit { block(it) }

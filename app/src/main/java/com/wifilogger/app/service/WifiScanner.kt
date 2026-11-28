@@ -10,6 +10,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
@@ -17,6 +18,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.wifilogger.app.data.repository.NetworkRepository
 import com.wifilogger.app.data.repository.SettingsRepository
+import com.wifilogger.app.domain.RadioLinkDetector
 import com.wifilogger.app.domain.WifiParsing
 import com.wifilogger.app.domain.model.RecordResult
 import com.wifilogger.app.domain.model.WifiSighting
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Stato osservabile dello scanner, condiviso tra UI e notifica del servizio. */
@@ -257,6 +260,7 @@ class WifiScanner(
                 frequency = r.frequency,
                 capabilities = r.capabilities.orEmpty(),
                 seenAt = nowMs - ageMs,
+                ieVendors = ieVendors(r),
             )
         }
         if (processedTimestamps.size > MAX_TRACKED_BSSIDS) processedTimestamps.clear()
@@ -275,6 +279,31 @@ class WifiScanner(
                 lastScanTime = if (results.isNotEmpty()) nowMs else it.lastScanTime,
                 lastNewNetworks = result.inserted,
             )
+        }
+    }
+
+    /**
+     * Produttori di apparati radio riconosciuti negli Information Element "vendor specific"
+     * (id 221) del beacon. Disponibile da Android 11; utile anche con BSSID randomizzati.
+     */
+    private fun ieVendors(r: ScanResult): Set<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptySet()
+        return try {
+            val out = HashSet<String>()
+            for (ie in r.informationElements) {
+                if (ie.id != VENDOR_SPECIFIC_IE) continue
+                val b = ie.bytes
+                if (b.remaining() < 3) continue
+                val p = b.position()
+                val oui = String.format(
+                    Locale.ROOT, "%02X%02X%02X",
+                    b.get(p).toInt() and 0xFF, b.get(p + 1).toInt() and 0xFF, b.get(p + 2).toInt() and 0xFF,
+                )
+                RadioLinkDetector.ieVendorForOui(oui)?.let { out += it }
+            }
+            out
+        } catch (e: Exception) {
+            emptySet()
         }
     }
 
@@ -380,5 +409,6 @@ class WifiScanner(
         private const val MIN_GAP_MS = 25_000L
         private const val SCAN_RESULT_TIMEOUT_MS = 12_000L
         private const val MAX_TRACKED_BSSIDS = 50_000
+        private const val VENDOR_SPECIFIC_IE = 221
     }
 }

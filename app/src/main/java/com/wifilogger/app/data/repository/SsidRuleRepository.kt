@@ -22,15 +22,37 @@ class SsidRuleRepository(
     fun observeRules(): Flow<List<SsidRule>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
 
-    /** Al primo avvio copia le regole predefinite (assets) nel database. */
-    suspend fun seedDefaultsIfNeeded() {
-        if (settings.current().rulesSeeded) return
-        if (dao.count() == 0) dao.insertAll(loadDefaults())
-        settings.setRulesSeeded(true)
+    /**
+     * Al primo avvio copia le regole predefinite nel database. Dopo un aggiornamento
+     * dell'app aggiunge solo le regole nuove, senza toccare quelle modificate dall'utente.
+     * @return true se sono state aggiunte regole
+     */
+    suspend fun seedDefaultsIfNeeded(): Boolean {
+        val s = settings.current()
+        val defaults = loadDefaults()
+        var changed = false
+        if (!s.rulesSeeded) {
+            if (dao.count() == 0) {
+                dao.insertAll(defaults.map { it.first })
+                changed = true
+            }
+            settings.setRulesSeeded(true)
+        } else if (s.rulesVersion < DEFAULT_RULES_VERSION) {
+            val existing = dao.allPatterns().toSet()
+            val missing = defaults
+                .filter { (rule, since) -> since > s.rulesVersion && rule.pattern !in existing }
+                .map { it.first }
+            if (missing.isNotEmpty()) {
+                dao.insertAll(missing)
+                changed = true
+            }
+        }
+        settings.setRulesVersion(DEFAULT_RULES_VERSION)
+        return changed
     }
 
     suspend fun resetToDefaults() {
-        val defaults = loadDefaults()
+        val defaults = loadDefaults().map { it.first }
         db.withTransaction {
             dao.deleteAll()
             dao.insertAll(defaults)
@@ -41,7 +63,8 @@ class SsidRuleRepository(
 
     suspend fun delete(rule: SsidRule) = dao.delete(rule.toEntity())
 
-    private suspend fun loadDefaults(): List<SsidRuleEntity> = withContext(Dispatchers.IO) {
+    /** Regole predefinite con la versione in cui sono state introdotte ("since"). */
+    private suspend fun loadDefaults(): List<Pair<SsidRuleEntity, Int>> = withContext(Dispatchers.IO) {
         val json = context.assets.open(DEFAULTS_ASSET).bufferedReader().use { it.readText() }
         val array = JSONArray(json)
         (0 until array.length()).map { i ->
@@ -51,7 +74,7 @@ class SsidRuleRepository(
                 operatorName = o.getString("operator"),
                 priority = o.optInt("priority", (i + 1) * 10),
                 enabled = o.optBoolean("enabled", true),
-            )
+            ) to o.optInt("since", 1)
         }
     }
 
@@ -60,5 +83,8 @@ class SsidRuleRepository(
 
     companion object {
         private const val DEFAULTS_ASSET = "default_ssid_rules.json"
+
+        /** Aumentare quando si aggiungono regole in default_ssid_rules.json (campo "since"). */
+        const val DEFAULT_RULES_VERSION = 2
     }
 }

@@ -1,5 +1,6 @@
 package com.wifilogger.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -17,6 +18,7 @@ import androidx.room.PrimaryKey
         Index(value = ["ssid"]),
         Index(value = ["operator"]),
         Index(value = ["vendor"]),
+        Index(value = ["linkScore"]),
     ]
 )
 data class NetworkEntity(
@@ -47,6 +49,10 @@ data class NetworkEntity(
     val seenCount: Int,
     val latitude: Double?,
     val longitude: Double?,
+    /** Indizi di ponte radio (vedi RadioLinkDetector): >= 2 possibile, >= 3 probabile. */
+    @ColumnInfo(defaultValue = "0") val linkScore: Int = 0,
+    /** Motivi della stima, separati da "; ". */
+    val linkReason: String? = null,
 )
 
 /** Singolo rilevamento di una rete: alimenta il grafico storico del segnale. */
