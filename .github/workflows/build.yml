@@ -22,6 +22,18 @@ jobs:
       - name: Rendi eseguibile gradlew
         run: chmod +x gradlew
 
+      # Elenco completo dei produttori (IEEE). Se il download fallisce si usa quello ridotto incluso.
+      - name: Scarica database OUI completo
+        continue-on-error: true
+        run: |
+          curl -fsSL --retry 3 -A "Mozilla/5.0 (WiFiLogger build)" -o /tmp/oui.csv https://standards-oui.ieee.org/oui/oui.csv
+          if [ "$(wc -l < /tmp/oui.csv)" -gt 10000 ]; then
+            cp /tmp/oui.csv app/src/main/assets/oui_ieee.csv
+            echo "Database OUI IEEE: $(wc -l < /tmp/oui.csv) righe"
+          else
+            echo "Download non valido: uso il database ridotto"
+          fi
+
       - name: Compila APK di debug
         run: ./gradlew assembleDebug --stacktrace
 
